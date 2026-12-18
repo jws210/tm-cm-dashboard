@@ -388,6 +388,7 @@
       if (sortKey === 'tm') d = b.tmAmount - a.tmAmount;
       else if (sortKey === 'cm') d = b.cmAmount - a.cmAmount;
       else if (sortKey === 'rate') d = (b.rate == null ? -1 : b.rate) - (a.rate == null ? -1 : a.rate);
+      else d = b.totalAmount - a.totalAmount;
       if (d === 0 && sortKey !== 'total') d = b.totalAmount - a.totalAmount;
       return d || cmpName(a, b);
     });
