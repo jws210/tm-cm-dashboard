@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="보험설계사 영업관리팀 TM·CM 일일 영업 실적 현황판">
+  <meta name="robots" content="noindex, nofollow">
+  <title>TM·CM 영업 실적 현황판</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2314336a'/%3E%3Cpath d='M14 44V26l8 10 8-10v18' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M44 44V20m0 0l-7 7m7-7l7 7' fill='none' stroke='%2334d399' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- ================= 잠금 화면 ================= -->
+  <section id="lockScreen" class="lock-screen" aria-label="잠금 화면">
+    <div class="lock-card" id="lockCard">
+      <div class="lock-logo">TM·CM</div>
+      <h1 class="lock-title">영업 실적 현황판</h1>
+      <p class="lock-desc">보험설계사 영업관리팀 전용 · 암호화 보호</p>
+      <form id="lockForm" class="lock-form" autocomplete="off" novalidate>
+        <div class="lock-input-wrap">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <label for="lockPassword" class="sr-only">비밀번호</label>
+          <input id="lockPassword" type="password" inputmode="numeric" maxlength="12" placeholder="비밀번호를 입력하세요" aria-describedby="lockError">
+        </div>
+        <button type="submit" id="lockSubmit" class="btn-unlock">잠금 해제</button>
+      </form>
+      <p id="lockError" class="lock-error" role="alert"></p>
+      <p class="lock-foot">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        실적 데이터는 이 기기에서 AES-256-GCM으로 암호화되어 저장됩니다
+      </p>
+    </div>
+  </section>
+
+  <!-- ================= 본 화면 ================= -->
+  <div id="app" class="app hidden">
+
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-logo">TM·CM</div>
+          <div>
+            <h1>영업 실적 현황판</h1>
+            <p id="headerSub">보험설계사 영업관리팀</p>
+          </div>
+        </div>
+
+        <div class="period-tabs" id="periodTabs" role="tablist" aria-label="조회 기간">
+          <button type="button" data-period="today" role="tab">오늘</button>
+          <button type="button" data-period="week" role="tab">이번 주</button>
+          <button type="button" data-period="month" role="tab" class="active">이번 달</button>
+          <button type="button" data-period="all" role="tab">전체</button>
+        </div>
+
+        <div class="topbar-actions">
+          <span class="sync-status" id="syncStatus"><i class="sync-dot"></i><span id="syncText">암호화 저장됨</span></span>
+          <button type="button" class="btn btn-light" id="btnAddRecord" title="실적 직접 입력">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            <span class="btn-label">실적 입력</span>
+          </button>
+          <button type="button" class="icon-btn" id="btnSettings" title="설정" aria-label="설정">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <button type="button" class="icon-btn" id="btnLock" title="잠금" aria-label="잠금">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+
+      <!-- KPI 요약 -->
+      <section class="kpi-grid" id="kpiGrid" aria-label="KPI 요약"></section>
+
+      <!-- 차트 -->
+      <section class="charts-grid" aria-label="실적 차트">
+        <article class="card chart-card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title"><span class="title-dot"></span>일별 TM·CM 실적 추이</h2>
+              <p class="card-sub" id="trendSub">기간별 일일 실적 금액 (만원)</p>
+            </div>
+          </div>
+          <div class="chart-body">
+            <div class="chart-wrap">
+              <canvas id="trendChart" aria-label="일별 TM·CM 실적 추이 차트"></canvas>
+              <div class="chart-empty hidden" id="trendEmpty">표시할 실적 데이터가 없습니다</div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card chart-card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title"><span class="title-dot cm"></span>TM vs CM 비중</h2>
+              <p class="card-sub" id="donutSub">실적 금액 기준 구성비</p>
+            </div>
+          </div>
+          <div class="chart-body">
+            <div class="chart-wrap">
+              <canvas id="donutChart" aria-label="TM vs CM 비중 도넛 차트"></canvas>
+              <div class="chart-empty hidden" id="donutEmpty">표시할 실적 데이터가 없습니다</div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card chart-card chart-compare">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title"><span class="title-dot tm"></span>설계사별 실적 비교</h2>
+              <p class="card-sub" id="compareSub">설계사별 TM·CM 합계 (만원)</p>
+            </div>
+          </div>
+          <div class="chart-body">
+            <div class="chart-wrap">
+              <canvas id="compareChart" aria-label="설계사별 실적 비교 차트"></canvas>
+              <div class="chart-empty hidden" id="compareEmpty">표시할 실적 데이터가 없습니다</div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- 설계사별 순위 -->
+      <section class="card" aria-label="설계사별 순위 및 달성률">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title"><span class="title-dot"></span>설계사별 순위 및 달성률</h2>
+            <p class="card-sub" id="rankSub">이번 달 · 전체 8명</p>
+          </div>
+          <div class="table-tools">
+            <div class="search-box">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input type="search" id="rankSearch" placeholder="설계사 검색" aria-label="설계사 검색">
+            </div>
+            <select id="rankSort" class="select" aria-label="정렬 기준">
+              <option value="total">합계순</option>
+              <option value="tm">TM 금액순</option>
+              <option value="cm">CM 금액순</option>
+              <option value="rate">달성률순</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table ranking-table">
+            <thead>
+              <tr>
+                <th>순위</th>
+                <th style="text-align:left">설계사</th>
+                <th>TM 건수</th>
+                <th>TM 금액</th>
+                <th>CM 건수</th>
+                <th>CM 금액</th>
+                <th>합계</th>
+                <th style="text-align:left">목표 달성률</th>
+              </tr>
+            </thead>
+            <tbody id="rankBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 데이터 입력·엑셀 관리 -->
+      <section class="card" aria-label="데이터 입력 및 엑셀 관리">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title"><span class="title-dot cm"></span>실적 데이터 입력 · 엑셀 관리</h2>
+            <p class="card-sub" id="recordsCaption">선택한 기간의 실적 내역을 직접 수정·삭제하거나 엑셀로 일괄 반영할 수 있습니다</p>
+          </div>
+          <div class="records-meta" style="padding:0">
+            <span id="recordsCount">0건</span>
+          </div>
+        </div>
+        <div class="data-toolbar">
+          <button type="button" class="btn btn-primary" id="btnAddRecord2">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            직접 입력
+          </button>
+          <button type="button" class="btn btn-soft" id="btnExcelUpload">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
+            엑셀 업로드
+          </button>
+          <button type="button" class="btn btn-soft" id="btnTemplate">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+            양식 다운로드
+          </button>
+          <button type="button" class="btn btn-soft" id="btnExport">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+            엑셀 내보내기
+          </button>
+          <button type="button" class="btn btn-soft" id="btnSampleReset">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            샘플 데이터 초기화
+          </button>
+          <button type="button" class="btn btn-danger" id="btnClearAll">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+            전체 비우기
+          </button>
+        </div>
+        <div class="records-scroll">
+          <table class="data-table records-table">
+            <thead>
+              <tr>
+                <th>날짜</th>
+                <th>설계사</th>
+                <th>TM 건수</th>
+                <th>TM 금액</th>
+                <th>CM 건수</th>
+                <th>CM 금액</th>
+                <th>합계</th>
+                <th>목표액</th>
+                <th style="text-align:right">관리</th>
+              </tr>
+            </thead>
+            <tbody id="recordsBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ================= 실적 입력/수정 모달 ================= -->
+  <div class="modal-backdrop hidden" id="recordModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="recordModalTitle">
+      <div class="modal-head">
+        <h2 id="recordModalTitle">실적 직접 입력</h2>
+        <button type="button" class="modal-close" data-close="recordModal" aria-label="닫기">✕</button>
+      </div>
+      <form id="recordForm" novalidate>
+        <div class="modal-body">
+          <div class="form-grid">
+            <div class="field">
+              <label for="recDate">날짜</label>
+              <input type="date" id="recDate" class="input" required>
+            </div>
+            <div class="field">
+              <label for="recAgent">설계사명</label>
+              <input type="text" id="recAgent" class="input" list="agentList" placeholder="예) 김민수" maxlength="30" required autocomplete="off">
+              <datalist id="agentList"></datalist>
+            </div>
+            <div class="field">
+              <label for="recTmCount">TM 건수</label>
+              <div class="input-group">
+                <input type="number" id="recTmCount" class="input" min="0" step="1" placeholder="0" inputmode="numeric">
+                <span class="suffix">건</span>
+              </div>
+            </div>
+            <div class="field">
+              <label for="recTmAmount">TM 금액</label>
+              <div class="input-group">
+                <input type="number" id="recTmAmount" class="input" min="0" step="1" placeholder="0" inputmode="numeric">
+                <span class="suffix">만원</span>
+              </div>
+            </div>
+            <div class="field">
+              <label for="recCmCount">CM 건수</label>
+              <div class="input-group">
+                <input type="number" id="recCmCount" class="input" min="0" step="1" placeholder="0" inputmode="numeric">
+                <span class="suffix">건</span>
+              </div>
+            </div>
+            <div class="field">
+              <label for="recCmAmount">CM 금액</label>
+              <div class="input-group">
+                <input type="number" id="recCmAmount" class="input" min="0" step="1" placeholder="0" inputmode="numeric">
+                <span class="suffix">만원</span>
+              </div>
+            </div>
+            <div class="field full">
+              <label for="recGoal">개인 일일 목표액 <span class="opt">(선택 · 만원)</span></label>
+              <div class="input-group">
+                <input type="number" id="recGoal" class="input" min="0" step="1" placeholder="미입력 시 팀 목표 균등분담 기준으로 표시" inputmode="numeric">
+                <span class="suffix">만원</span>
+              </div>
+              <p class="form-hint">입력하면 설계사별 '개인 목표 달성률' 계산에 사용됩니다. 금액은 만원 단위로 입력하세요 (예: 350 → 350만원).</p>
+            </div>
+          </div>
+          <p class="form-error" id="recError"></p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-danger hidden" id="recDelete" style="margin-right:auto">삭제</button>
+          <button type="button" class="btn btn-soft" data-close="recordModal">취소</button>
+          <button type="submit" class="btn btn-primary" id="recSave">저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= 설정 모달 ================= -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-head">
+        <h2 id="settingsTitle">설정</h2>
+        <button type="button" class="modal-close" data-close="settingsModal" aria-label="닫기">✕</button>
+      </div>
+      <div class="modal-body">
+
+        <div class="form-section">
+          <h3 class="section-label">팀 목표 설정</h3>
+          <div class="form-grid">
+            <div class="field">
+              <label for="setTeamGoal">팀 월 목표액</label>
+              <div class="input-group">
+                <input type="number" id="setTeamGoal" class="input" min="0" step="1" inputmode="numeric">
+                <span class="suffix">만원</span>
+              </div>
+            </div>
+            <div class="field">
+              <label for="setTmShare">TM 목표 비중</label>
+              <div class="input-group">
+                <input type="number" id="setTmShare" class="input" min="0" max="100" step="1" inputmode="numeric">
+                <span class="suffix">%</span>
+              </div>
+              <p class="form-hint">CM 목표 비중: <b id="setCmShareText">70%</b> · 기간 목표는 월 목표를 영업일수로 안분해 계산합니다.</p>
+            </div>
+          </div>
+          <p class="form-error" id="setGoalError"></p>
+          <button type="button" class="btn btn-primary" id="btnSaveGoal" style="margin-top:6px">목표 설정 저장</button>
+        </div>
+
+        <div class="form-section">
+          <h3 class="section-label">비밀번호 변경 <span class="tag">재암호화</span></h3>
+          <div class="form-grid">
+            <div class="field full">
+              <label for="pwCurrent">현재 비밀번호</label>
+              <input type="password" id="pwCurrent" class="input" inputmode="numeric" maxlength="12" autocomplete="current-password">
+            </div>
+            <div class="field">
+              <label for="pwNew">새 비밀번호 <span class="opt">(숫자 4~12자리)</span></label>
+              <input type="password" id="pwNew" class="input" inputmode="numeric" maxlength="12" autocomplete="new-password">
+            </div>
+            <div class="field">
+              <label for="pwConfirm">새 비밀번호 확인</label>
+              <input type="password" id="pwConfirm" class="input" inputmode="numeric" maxlength="12" autocomplete="new-password">
+            </div>
+          </div>
+          <p class="form-error" id="pwError"></p>
+          <button type="button" class="btn btn-dark" id="btnChangePw" style="margin-top:6px">비밀번호 변경 및 데이터 재암호화</button>
+          <p class="form-hint" style="margin-top:8px">변경 시 서버의 최신 데이터를 새 비밀번호로 다시 암호화해 저장합니다. 이전 비밀번호로는 복호화되지 않습니다.</p>
+        </div>
+
+        <div class="form-section">
+          <h3 class="section-label">데이터 관리</h3>
+          <div class="data-status">
+            <div class="data-stat"><div class="lbl">저장된 실적</div><div class="val" id="dataStatRecords">-</div></div>
+            <div class="data-stat"><div class="lbl">암호화</div><div class="val">AES-256-GCM</div></div>
+            <div class="data-stat"><div class="lbl">마지막 저장</div><div class="val" id="dataStatSaved">-</div></div>
+          </div>
+          <div class="setting-row">
+            <button type="button" class="btn btn-soft" id="btnSampleResetSettings">샘플 데이터 초기화</button>
+            <button type="button" class="btn btn-danger" id="btnClearAllSettings">데이터 전체 비우기</button>
+          </div>
+          <p class="form-hint" style="margin-top:8px">샘플 데이터: 보험영업팀 설계사 8명 · 최근 10영업일(약 80건) · 팀 월 목표 7억 원</p>
+        </div>
+
+        <div class="form-section">
+          <div class="security-note">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            <span>실적과 설계사 이름은 브라우저에서 <b>PBKDF2-SHA256(210,000회) → AES-256-GCM</b>으로 암호화된 뒤 저장됩니다. 서버(데이터베이스)에는 암호문만 보관되며, 비밀번호를 잊으면 복구할 수 없습니다.</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 엑셀 업로드 모달 ================= -->
+  <div class="modal-backdrop hidden" id="excelModal">
+    <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="excelTitle">
+      <div class="modal-head">
+        <h2 id="excelTitle">엑셀 업로드</h2>
+        <button type="button" class="modal-close" data-close="excelModal" aria-label="닫기">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="file" id="excelFile" accept=".xlsx,.xls,.csv" class="sr-only">
+        <label class="dropzone" id="excelDrop" for="excelFile">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
+          <span class="dz-main" id="excelDzMain">엑셀 파일(.xlsx / .xls / .csv)을 선택하거나 여기로 끌어다 놓으세요</span>
+          <span class="dz-sub" id="excelDzSub">첫 번째 시트를 읽습니다 · 컬럼은 자동으로 인식됩니다</span>
+        </label>
+
+        <div id="excelStep2" class="hidden">
+          <div class="mapping-grid">
+            <div class="field"><label for="mapDate">날짜 컬럼</label><select id="mapDate" class="select"></select></div>
+            <div class="field"><label for="mapAgent">설계사명 컬럼</label><select id="mapAgent" class="select"></select></div>
+            <div class="field"><label for="mapTmCount">TM 건수 컬럼</label><select id="mapTmCount" class="select"></select></div>
+            <div class="field"><label for="mapTmAmount">TM 금액 컬럼</label><select id="mapTmAmount" class="select"></select></div>
+            <div class="field"><label for="mapCmCount">CM 건수 컬럼</label><select id="mapCmCount" class="select"></select></div>
+            <div class="field"><label for="mapCmAmount">CM 금액 컬럼</label><select id="mapCmAmount" class="select"></select></div>
+            <div class="field"><label for="mapGoal">목표액 컬럼 <span class="opt">(선택)</span></label><select id="mapGoal" class="select"></select></div>
+            <div class="field"><label for="mapUnit">금액 단위</label><select id="mapUnit" class="select"><option value="10000">만원</option><option value="1">원</option></select></div>
+          </div>
+          <div class="import-info" id="excelInfo"></div>
+          <ul class="error-list hidden" id="excelErrors"></ul>
+          <div class="preview-wrap">
+            <table class="preview-table">
+              <thead>
+                <tr><th>날짜</th><th>설계사명</th><th>TM 건수</th><th>TM 금액</th><th>CM 건수</th><th>CM 금액</th><th>목표액</th></tr>
+              </thead>
+              <tbody id="excelPreview"></tbody>
+            </table>
+          </div>
+          <div class="mode-options">
+            <label class="mode-card selected" id="modeCardOverwrite">
+              <input type="radio" name="importMode" value="overwrite" checked>
+              <span><b>덮어쓰기</b><span>기존 실적을 모두 지우고 업로드한 데이터로 대체합니다.</span></span>
+            </label>
+            <label class="mode-card" id="modeCardMerge">
+              <input type="radio" name="importMode" value="merge">
+              <span><b>병합</b><span>기존 데이터는 유지하고, 같은 날짜·설계사 항목은 업로드 값으로 갱신합니다.</span></span>
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-soft" data-close="excelModal">취소</button>
+        <button type="button" class="btn btn-primary" id="excelApply" disabled>데이터 반영</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 확인 모달 ================= -->
+  <div class="modal-backdrop hidden" id="confirmModal">
+    <div class="modal narrow" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+      <div class="modal-body">
+        <div class="confirm-icon" id="confirmIcon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+        </div>
+        <h2 id="confirmTitle" style="margin:0 0 8px;font-size:16.5px;font-weight:800;color:var(--ink)">확인</h2>
+        <p class="confirm-msg" id="confirmMsg"></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-soft" id="confirmCancel">취소</button>
+        <button type="button" class="btn btn-primary" id="confirmOk">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
+
+  <script src="vendor/chart.umd.min.js"></script>
+  <script src="vendor/xlsx.full.min.js"></script>
+  <script src="js/sample.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
