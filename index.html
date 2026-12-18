@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>TM·CM 영업 실적 현황판</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2314336a'/%3E%3Cpath d='M14 44V26l8 10 8-10v18' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M44 44V20m0 0l-7 7m7-7l7 7' fill='none' stroke='%2334d399' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=2">
+  <link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
 
@@ -16,7 +16,7 @@
     <div class="lock-card" id="lockCard">
       <div class="lock-logo">TM·CM</div>
       <h1 class="lock-title">영업 실적 현황판</h1>
-      <p class="lock-desc">보험설계사 영업관리팀 전용 · 암호화 보호</p>
+      <p class="lock-desc">보험설계사 영업관리팀 전용 · 이중 잠금 보호</p>
       <form id="lockForm" class="lock-form" autocomplete="off" novalidate>
         <div class="lock-input-wrap">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
@@ -28,7 +28,7 @@
       <p id="lockError" class="lock-error" role="alert"></p>
       <p class="lock-foot">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-        실적 데이터는 이 기기에서 AES-256-GCM으로 암호화되어 저장됩니다
+        실적 데이터는 AES-256-GCM으로 암호화되어 저장되며, 비밀번호에 따라 읽기 전용/관리자 모드로 열립니다
       </p>
     </div>
   </section>
@@ -54,6 +54,7 @@
         </div>
 
         <div class="topbar-actions">
+          <span class="mode-badge view" id="modeBadge">읽기 전용</span>
           <span class="sync-status" id="syncStatus"><i class="sync-dot"></i><span id="syncText">암호화 저장됨</span></span>
           <button type="button" class="btn btn-light" id="btnAddRecord" title="실적 직접 입력">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -165,7 +166,7 @@
       <section class="card" aria-label="데이터 입력 및 엑셀 관리">
         <div class="card-head">
           <div>
-            <h2 class="card-title"><span class="title-dot cm"></span>실적 데이터 입력 · 엑셀 관리</h2>
+            <h2 class="card-title"><span class="title-dot cm"></span><span id="recordsCardTitle">실적 데이터 입력 · 엑셀 관리</span></h2>
             <p class="card-sub" id="recordsCaption">선택한 기간의 실적 내역을 직접 수정·삭제하거나 엑셀로 일괄 반영할 수 있습니다</p>
           </div>
           <div class="records-meta" style="padding:0">
@@ -210,7 +211,7 @@
                 <th>CM 금액</th>
                 <th>합계</th>
                 <th>목표액</th>
-                <th style="text-align:right">관리</th>
+                <th id="recordsManageTh" style="text-align:right">관리</th>
               </tr>
             </thead>
             <tbody id="recordsBody"></tbody>
@@ -321,24 +322,41 @@
         </div>
 
         <div class="form-section">
-          <h3 class="section-label">비밀번호 변경 <span class="tag">재암호화</span></h3>
+          <h3 class="section-label">조회용 비밀번호 변경 <span class="tag">읽기 전용 접근</span></h3>
           <div class="form-grid">
-            <div class="field full">
-              <label for="pwCurrent">현재 비밀번호</label>
-              <input type="password" id="pwCurrent" class="input" inputmode="numeric" maxlength="12" autocomplete="current-password">
+            <div class="field">
+              <label for="pwViewNew">새 조회용 비밀번호 <span class="opt">(숫자 4~12자리)</span></label>
+              <input type="password" id="pwViewNew" class="input" inputmode="numeric" maxlength="12" autocomplete="new-password">
             </div>
             <div class="field">
-              <label for="pwNew">새 비밀번호 <span class="opt">(숫자 4~12자리)</span></label>
-              <input type="password" id="pwNew" class="input" inputmode="numeric" maxlength="12" autocomplete="new-password">
-            </div>
-            <div class="field">
-              <label for="pwConfirm">새 비밀번호 확인</label>
-              <input type="password" id="pwConfirm" class="input" inputmode="numeric" maxlength="12" autocomplete="new-password">
+              <label for="pwViewConfirm">새 조회용 비밀번호 확인</label>
+              <input type="password" id="pwViewConfirm" class="input" inputmode="numeric" maxlength="12" autocomplete="new-password">
             </div>
           </div>
-          <p class="form-error" id="pwError"></p>
-          <button type="button" class="btn btn-dark" id="btnChangePw" style="margin-top:6px">비밀번호 변경 및 데이터 재암호화</button>
-          <p class="form-hint" style="margin-top:8px">변경 시 서버의 최신 데이터를 새 비밀번호로 다시 암호화해 저장합니다. 이전 비밀번호로는 복호화되지 않습니다.</p>
+          <p class="form-error" id="pwViewError"></p>
+          <button type="button" class="btn btn-dark" id="btnChangeViewPw" style="margin-top:6px">조회용 비밀번호 변경</button>
+          <p class="form-hint" style="margin-top:8px">조회용 비밀번호로 열면 편집·업로드·설정이 숨겨진 <b>읽기 전용 모드</b>가 됩니다. 변경 시 viewWrap(DEK)만 새 비밀번호로 다시 래핑하며 실적 데이터는 다시 암호화하지 않습니다.</p>
+        </div>
+
+        <div class="form-section">
+          <h3 class="section-label">관리자용 비밀번호 변경 <span class="tag">관리자 모드</span></h3>
+          <div class="form-grid">
+            <div class="field full">
+              <label for="pwAdminCurrent">현재 관리자용 비밀번호</label>
+              <input type="password" id="pwAdminCurrent" class="input" inputmode="numeric" maxlength="12" autocomplete="current-password">
+            </div>
+            <div class="field">
+              <label for="pwAdminNew">새 관리자용 비밀번호 <span class="opt">(숫자 4~12자리)</span></label>
+              <input type="password" id="pwAdminNew" class="input" inputmode="numeric" maxlength="12" autocomplete="new-password">
+            </div>
+            <div class="field">
+              <label for="pwAdminConfirm">새 관리자용 비밀번호 확인</label>
+              <input type="password" id="pwAdminConfirm" class="input" inputmode="numeric" maxlength="12" autocomplete="new-password">
+            </div>
+          </div>
+          <p class="form-error" id="pwAdminError"></p>
+          <button type="button" class="btn btn-dark" id="btnChangeAdminPw" style="margin-top:6px">관리자용 비밀번호 변경</button>
+          <p class="form-hint" style="margin-top:8px">관리자용 비밀번호는 adminWrap(DEK + Firebase 서버 인증 계정)을 여는 키입니다. 변경 시 adminWrap만 새 비밀번호로 다시 래핑하며 실적 데이터와 서버 인증 계정은 그대로 유지됩니다.</p>
         </div>
 
         <div class="form-section">
@@ -358,7 +376,7 @@
         <div class="form-section">
           <div class="security-note">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
-            <span>실적과 설계사 이름은 브라우저에서 <b>PBKDF2-SHA256(210,000회) → AES-256-GCM</b>으로 암호화된 뒤 저장됩니다. 서버(데이터베이스)에는 암호문만 보관되며, 비밀번호를 잊으면 복구할 수 없습니다.</span>
+            <span>실적과 설계사 이름은 무작위 <b>DEK(AES-256-GCM)</b>로 암호화되고, DEK는 다시 <b>조회용·관리자용 비밀번호로 각각 래핑(PBKDF2-SHA256 210,000회 → AES-256-GCM)</b>되어 저장됩니다. 서버에는 암호문만 보관되고 쓰기에는 Firebase 관리자 인증 토큰이 필요하며, 비밀번호를 잊으면 복구할 수 없습니다.</span>
           </div>
         </div>
 
@@ -443,7 +461,7 @@
   <script src="vendor/chart.umd.min.js?v=2"></script>
   <script src="vendor/xlsx.full.min.js?v=2"></script>
   <script src="js/sample.js?v=2"></script>
-  <script src="js/store.js?v=2"></script>
-  <script src="js/app.js?v=2"></script>
+  <script src="js/store.js?v=3"></script>
+  <script src="js/app.js?v=3"></script>
 </body>
 </html>

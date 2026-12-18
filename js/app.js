@@ -121,7 +121,11 @@
    *  상태
    * ------------------------------------------------------------------ */
   var state = {
-    password: null,
+    mode: null,            // 'view' | 'admin'
+    sessionPassword: null, // 현재 모드를 연 비밀번호 (관리자 모드 비밀번호 변경 확인용)
+    dataKey: null,         // AES-GCM CryptoKey (DEK)
+    dekBytes: null,        // 관리자 모드에서만 보관 (viewWrap 재래핑용)
+    adminCreds: null,      // { fbEmail, fbPassword } (관리자 모드에서만)
     data: null,
     blob: null,
     period: 'month',
@@ -411,7 +415,9 @@
     var visible = q ? rows.filter(function (a) { return a.agent.toLowerCase().indexOf(q) !== -1; }) : rows;
 
     $('rankSub').textContent = periodText(state.period) + ' · ' + totalAgents + '명' + (q ? ' (검색 ' + visible.length + '명)' : '');
-    $('recordsCaption').textContent = periodText(state.period) + ' · 선택한 기간의 실적 내역을 직접 수정·삭제하거나 엑셀로 일괄 반영할 수 있습니다';
+    $('recordsCaption').textContent = periodText(state.period) + (state.mode === 'admin'
+      ? ' · 선택한 기간의 실적 내역을 직접 수정·삭제하거나 엑셀로 일괄 반영할 수 있습니다'
+      : ' · 선택한 기간의 실적 내역을 조회하고 엑셀로 내보낼 수 있습니다');
 
     if (!visible.length) {
       $('rankBody').innerHTML = '<tr class="empty-row"><td colspan="8">' + (q ? '검색 결과가 없습니다.' : '선택한 기간에 실적 데이터가 없습니다. 상단의 <b>실적 입력</b> 또는 <b>엑셀 업로드</b>로 데이터를 추가해 보세요.') + '</td></tr>';
@@ -455,9 +461,10 @@
       return String(a.agent).localeCompare(String(b.agent), 'ko');
     });
 
+    var isAdmin = state.mode === 'admin';
     $('recordsCount').textContent = sorted.length + '건 · 합계 ' + fmtManUnit(summarize(sorted).totalAmount);
     if (!sorted.length) {
-      $('recordsBody').innerHTML = '<tr class="empty-row"><td colspan="9">선택한 기간에 실적 내역이 없습니다.</td></tr>';
+      $('recordsBody').innerHTML = '<tr class="empty-row"><td colspan="' + (isAdmin ? 9 : 8) + '">선택한 기간에 실적 내역이 없습니다.</td></tr>';
       updateAgentDatalist();
       return;
     }
@@ -473,10 +480,12 @@
         '<td class="num">' + fmtMan(r.cmAmount) + '만원</td>' +
         '<td class="num"><b>' + fmtMan(total) + '만원</b></td>' +
         '<td class="num">' + (r.goal > 0 ? fmtMan(r.goal) + '만원' : '—') + '</td>' +
-        '<td class="r"><div class="row-actions">' +
-          '<button type="button" class="row-btn" data-edit="' + esc(r.id) + '" title="수정" aria-label="수정">' + ICON.edit + '</button>' +
-          '<button type="button" class="row-btn danger" data-del="' + esc(r.id) + '" title="삭제" aria-label="삭제">' + ICON.trash + '</button>' +
-        '</div></td>' +
+        (isAdmin
+          ? '<td class="r"><div class="row-actions">' +
+              '<button type="button" class="row-btn" data-edit="' + esc(r.id) + '" title="수정" aria-label="수정">' + ICON.edit + '</button>' +
+              '<button type="button" class="row-btn danger" data-del="' + esc(r.id) + '" title="삭제" aria-label="삭제">' + ICON.trash + '</button>' +
+            '</div></td>'
+          : '') +
       '</tr>';
     }).join('');
     updateAgentDatalist();
@@ -743,26 +752,36 @@
     $('syncText').textContent = text;
   }
 
+  function requireAdmin() {
+    if (state.mode === 'admin') return true;
+    toast('관리자 모드에서만 사용할 수 있습니다.', 'error');
+    return false;
+  }
+
   function persist() {
-    if (!state.password || !state.data) return Promise.resolve();
+    if (state.mode !== 'admin' || !state.dataKey || !state.data || !state.blob) return Promise.resolve();
     state.pendingSaves++;
     setSync('saving', '암호화 저장 중…');
     state.saveChain = state.saveChain.then(function () {
       var payload = JSON.parse(JSON.stringify(state.data));
-      var pw = state.password;
-      return TMStore.encryptPayload(payload, pw).then(function (blob) {
-        return TMStore.putBlob(blob).then(function () {
-          state.blob = blob;
+      return TMStore.encryptData(payload, state.dataKey).then(function (dataPart) {
+        var nextBlob = TMStore.replaceData(state.blob, dataPart);
+        return TMStore.putBlob(nextBlob, state.adminCreds).then(function () {
+          state.blob = nextBlob;
           state.lastSavedAt = new Date();
         });
       });
     }).catch(function (err) {
       console.error('save failed', err);
       setSync('error', '저장 실패');
-      toast('저장에 실패했습니다. 네트워크를 확인해 주세요.', 'error');
+      if (err && (err.code === 'DB_WRITE_UNAUTHORIZED' || err.code === 'AUTH_SIGNIN_FAILED' || err.code === 'AUTH_REQUIRED')) {
+        toast('서버 쓰기 인증에 실패해 저장하지 못했습니다. 관리자 계정 연결을 확인해 주세요.', 'error');
+      } else {
+        toast('저장에 실패했습니다. 네트워크를 확인해 주세요.', 'error');
+      }
     }).then(function () {
       state.pendingSaves = Math.max(0, state.pendingSaves - 1);
-      if (state.pendingSaves === 0 && state.password) {
+      if (state.pendingSaves === 0 && state.mode === 'admin') {
         setSync('', '암호화 저장됨 ' + fmtTime(state.lastSavedAt));
         updateDataStats();
       }
@@ -771,6 +790,7 @@
   }
 
   function mutate(fn) {
+    if (state.mode !== 'admin') return;
     fn(state.data);
     state.data.updatedAt = new Date().toISOString();
     renderAll();
@@ -778,7 +798,7 @@
   }
 
   /* ------------------------------------------------------------------ *
-   *  잠금 화면
+   *  잠금 화면 · 접근 모드 (조회용 / 관리자)
    * ------------------------------------------------------------------ */
   function showLockError(msg) { $('lockError').textContent = msg || ''; }
   function setLockBusy(busy) {
@@ -793,6 +813,26 @@
     card.classList.add('shake');
   }
 
+  /** 읽기 전용 모드에서는 입력·수정·삭제·업로드·설정 UI를 숨긴다 */
+  function applyMode() {
+    var admin = state.mode === 'admin';
+    document.body.classList.toggle('mode-admin', admin);
+    document.body.classList.toggle('mode-view', !admin);
+    var badge = $('modeBadge');
+    if (badge) {
+      badge.textContent = admin ? '관리자 모드' : '읽기 전용';
+      badge.className = 'mode-badge ' + (admin ? 'admin' : 'view');
+    }
+    ['btnAddRecord', 'btnSettings', 'btnAddRecord2', 'btnExcelUpload', 'btnTemplate', 'btnSampleReset', 'btnClearAll'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.classList.toggle('hidden', !admin);
+    });
+    var th = $('recordsManageTh');
+    if (th) th.classList.toggle('hidden', !admin);
+    var rt = $('recordsCardTitle');
+    if (rt) rt.textContent = admin ? '실적 데이터 입력 · 엑셀 관리' : '실적 데이터 내역 · 엑셀 내보내기';
+  }
+
   function enterApp() {
     $('lockScreen').classList.add('hidden');
     $('app').classList.remove('hidden');
@@ -803,19 +843,27 @@
     state.rankSort = 'total';
     $('rankSearch').value = '';
     $('rankSort').value = 'total';
-    setSync('', '암호화 저장됨 ' + fmtTime(state.lastSavedAt));
+    applyMode();
+    if (state.mode === 'admin') setSync('', '암호화 저장됨 ' + fmtTime(state.lastSavedAt));
+    else setSync('', '읽기 전용 · 조회만 가능');
     renderAll();
     window.scrollTo(0, 0);
   }
 
   function lockApp() {
     destroyCharts();
-    state.password = null;
+    state.mode = null;
+    state.sessionPassword = null;
+    state.dataKey = null;
+    state.dekBytes = null;
+    state.adminCreds = null;
     state.data = null;
     state.blob = null;
     state.editingId = null;
     state.pendingSaves = 0;
     state.saveChain = Promise.resolve();
+    TMStore.clearAuth();
+    document.body.classList.remove('mode-admin', 'mode-view');
     ['recordModal', 'settingsModal', 'excelModal', 'confirmModal'].forEach(function (id) { $(id).classList.add('hidden'); });
     $('app').classList.add('hidden');
     $('lockScreen').classList.remove('hidden');
@@ -838,18 +886,50 @@
         if (!blob) {
           var nerr = new Error('NO_DATA'); nerr.code = 'NO_DATA'; throw nerr;
         }
-        var data = await TMStore.decryptPayload(blob, pw);
-        state.password = pw;
+        var mode = null, dekBytes = null, adminInfo = null, adminAuthOk = true;
+        try {
+          adminInfo = await TMStore.unwrapAdmin(blob, pw);
+          mode = 'admin';
+          dekBytes = adminInfo.dekBytes;
+        } catch (err1) {
+          if (!err1 || err1.code !== 'WRONG_PASSWORD') throw err1;
+          dekBytes = await TMStore.unwrapView(blob, pw);
+          mode = 'view';
+        }
+        var dataKey = await TMStore.importDataKey(dekBytes);
+        var data = await TMStore.decryptData(blob, dataKey);
+
+        state.mode = mode;
+        state.sessionPassword = pw;
+        state.dataKey = dataKey;
+        state.dekBytes = mode === 'admin' ? dekBytes : null;
+        state.adminCreds = mode === 'admin' ? { fbEmail: adminInfo.fbEmail, fbPassword: adminInfo.fbPassword } : null;
         state.data = normalizeData(data);
         state.blob = blob;
         state.lastSavedAt = blob.updatedAt ? new Date(blob.updatedAt) : new Date();
+
+        if (mode === 'admin') {
+          try {
+            await TMStore.warmAuth(state.adminCreds);
+          } catch (authErr) {
+            adminAuthOk = false;
+            console.error('admin auth failed', authErr);
+          }
+        } else {
+          TMStore.clearAuth();
+        }
         enterApp();
+        if (mode === 'admin' && !adminAuthOk) {
+          toast('서버 인증에 실패했습니다. 실적 저장·변경이 제한됩니다.', 'error');
+        }
       } catch (err) {
+        state.mode = null;
         var msg = '비밀번호가 올바르지 않습니다.';
         if (err && (err.message === 'DB_READ_FAILED' || err.message === 'DB_WRITE_FAILED')) msg = '데이터 저장소에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.';
         else if (err && err.message === 'WEB_CRYPTO_UNAVAILABLE') msg = '암호화 기능을 사용할 수 없습니다. HTTPS 주소로 접속해 주세요.';
-        else if (err && err.message === 'INVALID_BLOB') msg = '저장된 데이터 형식을 인식할 수 없습니다.';
-        else if (err && err.message === 'NO_DATA') msg = '저장된 데이터가 없습니다. 관리자에게 문의해 주세요.';
+        else if (err && (err.message === 'INVALID_BLOB' || err.code === 'INVALID_BLOB')) msg = '저장된 데이터 형식을 인식할 수 없습니다.';
+        else if (err && (err.message === 'NO_DATA' || err.code === 'NO_DATA')) msg = '저장된 데이터가 없습니다. 관리자에게 문의해 주세요.';
+        else if (err && err.code === 'DECRYPT_FAILED') msg = '저장된 데이터를 복호화할 수 없습니다. 관리자에게 문의해 주세요.';
         showLockError(msg);
         shakeLock();
         $('lockPassword').select();
@@ -905,6 +985,7 @@
    *  실적 직접 입력 / 수정 / 삭제
    * ------------------------------------------------------------------ */
   function openRecordModal(recordId) {
+    if (!requireAdmin()) return;
     state.editingId = recordId || null;
     $('recordForm').reset();
     $('recError').textContent = '';
@@ -952,6 +1033,7 @@
 
   function handleRecordSubmit(e) {
     e.preventDefault();
+    if (!requireAdmin()) { closeModal('recordModal'); return; }
     var errEl = $('recError');
     errEl.textContent = '';
 
@@ -1001,6 +1083,7 @@
   }
 
   function confirmDeleteRecord(id) {
+    if (!requireAdmin()) return;
     var rec = null;
     for (var i = 0; i < state.data.records.length; i++) if (state.data.records[i].id === id) { rec = state.data.records[i]; break; }
     if (!rec) return;
@@ -1020,6 +1103,7 @@
    *  샘플 초기화 / 전체 비우기
    * ------------------------------------------------------------------ */
   function confirmSampleReset() {
+    if (!requireAdmin()) return;
     openConfirm({
       title: '샘플 데이터 초기화',
       message: '현재 실적 데이터를 모두 지우고\n샘플 데이터(설계사 8명 · 최근 10영업일 · 팀 월 목표 7억 원)로 초기화합니다.\n계속할까요?',
@@ -1036,6 +1120,7 @@
   }
 
   function confirmClearAll() {
+    if (!requireAdmin()) return;
     openConfirm({
       title: '데이터 전체 비우기',
       message: '모든 실적 데이터(' + state.data.records.length + '건)를 비웁니다.\n이 작업은 되돌릴 수 없습니다. 계속할까요?',
@@ -1061,17 +1146,19 @@
   }
 
   function openSettings() {
+    if (!requireAdmin()) return;
     $('setTeamGoal').value = Math.round(state.data.settings.teamMonthlyGoal / MAN);
     $('setTmShare').value = state.data.settings.tmSharePct;
     $('setCmShareText').textContent = (100 - state.data.settings.tmSharePct) + '%';
     $('setGoalError').textContent = '';
-    $('pwCurrent').value = ''; $('pwNew').value = ''; $('pwConfirm').value = '';
-    $('pwError').textContent = '';
+    $('pwViewNew').value = ''; $('pwViewConfirm').value = ''; $('pwViewError').textContent = '';
+    $('pwAdminCurrent').value = ''; $('pwAdminNew').value = ''; $('pwAdminConfirm').value = ''; $('pwAdminError').textContent = '';
     updateDataStats();
     openModal('settingsModal');
   }
 
   function handleSaveGoal() {
+    if (!requireAdmin()) return;
     var errEl = $('setGoalError');
     errEl.textContent = '';
     var goalMan = Number($('setTeamGoal').value);
@@ -1085,40 +1172,107 @@
     toast('목표 설정이 저장되었습니다.', 'success');
   }
 
-  function handleChangePassword() {
-    var errEl = $('pwError');
+  /** 비밀번호 변경 결과에 맞는 오류 문구 */
+  function pwChangeErrorText(err) {
+    if (err && err.message === 'SAME_AS_ADMIN') return '관리자용 비밀번호와 다른 비밀번호를 입력하세요.';
+    if (err && err.message === 'SAME_AS_VIEW') return '조회용 비밀번호와 다른 비밀번호를 입력하세요.';
+    if (err && err.message === 'WRONG_CURRENT') return '현재 관리자 비밀번호가 올바르지 않습니다.';
+    if (err && (err.code === 'AUTH_SIGNIN_FAILED' || err.code === 'DB_WRITE_UNAUTHORIZED' || err.code === 'AUTH_REQUIRED')) {
+      return '서버 쓰기 인증에 실패해 변경하지 못했습니다.';
+    }
+    return '비밀번호 변경에 실패했습니다. 네트워크를 확인해 주세요.';
+  }
+
+  /** 조회용 비밀번호 변경 — viewWrap만 새 비밀번호로 다시 래핑 */
+  function handleChangeViewPassword() {
+    if (!requireAdmin()) return;
+    var errEl = $('pwViewError');
     errEl.textContent = '';
-    var cur = $('pwCurrent').value.trim();
-    var nw = $('pwNew').value.trim();
-    var cf = $('pwConfirm').value.trim();
+    var nw = $('pwViewNew').value.trim();
+    var cf = $('pwViewConfirm').value.trim();
 
-    if (!cur) { errEl.textContent = '현재 비밀번호를 입력하세요.'; return; }
-    if (!/^\d{4,12}$/.test(nw)) { errEl.textContent = '새 비밀번호는 숫자 4~12자리로 입력하세요.'; return; }
-    if (nw !== cf) { errEl.textContent = '새 비밀번호 확인이 일치하지 않습니다.'; return; }
-    if (nw === cur) { errEl.textContent = '현재 비밀번호와 다른 비밀번호를 입력하세요.'; return; }
+    if (!/^\d{4,12}$/.test(nw)) { errEl.textContent = '새 조회용 비밀번호는 숫자 4~12자리로 입력하세요.'; return; }
+    if (nw !== cf) { errEl.textContent = '새 조회용 비밀번호 확인이 일치하지 않습니다.'; return; }
+    if (nw === state.sessionPassword) { errEl.textContent = '관리자용 비밀번호와 다른 비밀번호를 입력하세요.'; return; }
 
-    var btn = $('btnChangePw');
+    var btn = $('btnChangeViewPw');
     btn.disabled = true;
     var prevText = btn.textContent;
-    btn.textContent = '재암호화 중…';
+    btn.textContent = '변경 중…';
 
-    state.saveChain.then(function () {
-      return TMStore.reencryptWithNewPassword(cur, nw);
-    }).then(function (res) {
-      state.password = nw;
-      state.blob = res.blob;
-      state.data = normalizeData(res.payload);
-      state.lastSavedAt = new Date();
-      $('pwCurrent').value = ''; $('pwNew').value = ''; $('pwConfirm').value = '';
-      setSync('', '암호화 저장됨 ' + fmtTime(state.lastSavedAt));
-      renderAll();
-      toast('비밀번호가 변경되었습니다. 기존 데이터를 새 비밀번호로 재암호화했습니다.', 'success');
+    state.saveChain = state.saveChain.then(function () {
+      // 새 비밀번호가 관리자용 비밀번호와 같으면 adminWrap이 열리므로 거부
+      return TMStore.unwrapAdmin(state.blob, nw).then(function () {
+        throw new Error('SAME_AS_ADMIN');
+      }, function (e) {
+        if (e && e.code === 'WRONG_PASSWORD') return null;
+        throw e;
+      });
+    }).then(function () {
+      return TMStore.rewrapView(state.blob, state.dekBytes, nw);
+    }).then(function (nextBlob) {
+      return TMStore.putBlob(nextBlob, state.adminCreds).then(function () {
+        state.blob = nextBlob;
+        state.lastSavedAt = new Date();
+        $('pwViewNew').value = ''; $('pwViewConfirm').value = '';
+        setSync('', '암호화 저장됨 ' + fmtTime(state.lastSavedAt));
+        updateDataStats();
+        toast('조회용 비밀번호가 변경되었습니다.', 'success');
+      });
     }).catch(function (err) {
-      if (err && (err.code === 'WRONG_PASSWORD' || err.message === 'WRONG_PASSWORD')) {
-        errEl.textContent = '현재 비밀번호가 올바르지 않습니다.';
-      } else {
-        errEl.textContent = '비밀번호 변경에 실패했습니다. 네트워크를 확인해 주세요.';
-      }
+      errEl.textContent = pwChangeErrorText(err);
+    }).then(function () {
+      btn.disabled = false;
+      btn.textContent = prevText;
+    });
+  }
+
+  /** 관리자용 비밀번호 변경 — adminWrap만 새 비밀번호로 다시 래핑 (데이터·Firebase 계정 유지) */
+  function handleChangeAdminPassword() {
+    if (!requireAdmin()) return;
+    var errEl = $('pwAdminError');
+    errEl.textContent = '';
+    var cur = $('pwAdminCurrent').value.trim();
+    var nw = $('pwAdminNew').value.trim();
+    var cf = $('pwAdminConfirm').value.trim();
+
+    if (!cur) { errEl.textContent = '현재 관리자 비밀번호를 입력하세요.'; return; }
+    if (!/^\d{4,12}$/.test(nw)) { errEl.textContent = '새 관리자 비밀번호는 숫자 4~12자리로 입력하세요.'; return; }
+    if (nw !== cf) { errEl.textContent = '새 관리자 비밀번호 확인이 일치하지 않습니다.'; return; }
+    if (nw === cur) { errEl.textContent = '현재 비밀번호와 다른 비밀번호를 입력하세요.'; return; }
+
+    var btn = $('btnChangeAdminPw');
+    btn.disabled = true;
+    var prevText = btn.textContent;
+    btn.textContent = '변경 중…';
+
+    state.saveChain = state.saveChain.then(function () {
+      return TMStore.unwrapAdmin(state.blob, cur).then(function (info) { return info; }, function (e) {
+        if (e && e.code === 'WRONG_PASSWORD') throw new Error('WRONG_CURRENT');
+        throw e;
+      });
+    }).then(function (info) {
+      // 새 비밀번호가 조회용 비밀번호와 같으면 viewWrap도 열리므로 거부
+      return TMStore.unwrapView(state.blob, nw).then(function () {
+        throw new Error('SAME_AS_VIEW');
+      }, function (e) {
+        if (e && e.code === 'WRONG_PASSWORD') return info;
+        throw e;
+      });
+    }).then(function (info) {
+      return TMStore.rewrapAdmin(state.blob, info, nw);
+    }).then(function (nextBlob) {
+      return TMStore.putBlob(nextBlob, state.adminCreds).then(function () {
+        state.blob = nextBlob;
+        state.sessionPassword = nw;
+        state.lastSavedAt = new Date();
+        $('pwAdminCurrent').value = ''; $('pwAdminNew').value = ''; $('pwAdminConfirm').value = '';
+        setSync('', '암호화 저장됨 ' + fmtTime(state.lastSavedAt));
+        updateDataStats();
+        toast('관리자 비밀번호가 변경되었습니다.', 'success');
+      });
+    }).catch(function (err) {
+      errEl.textContent = pwChangeErrorText(err);
     }).then(function () {
       btn.disabled = false;
       btn.textContent = prevText;
@@ -1450,6 +1604,7 @@
   }
 
   function handleExcelFile(file) {
+    if (!requireAdmin()) return;
     if (!file) return;
     if (!/\.(xlsx|xls|csv)$/i.test(file.name)) {
       toast('지원하지 않는 파일 형식입니다. .xlsx / .xls / .csv 파일을 선택해 주세요.', 'error');
@@ -1490,6 +1645,7 @@
   }
 
   function applyExcelImport() {
+    if (!requireAdmin()) return;
     if (!excel.parsed || !excel.parsed.out.length) return;
     var modeInput = document.querySelector('input[name="importMode"]:checked');
     var mode = modeInput ? modeInput.value : 'overwrite';
@@ -1559,7 +1715,7 @@
     $('btnAddRecord').addEventListener('click', function () { openRecordModal(null); });
     $('btnAddRecord2').addEventListener('click', function () { openRecordModal(null); });
     $('btnSettings').addEventListener('click', openSettings);
-    $('btnExcelUpload').addEventListener('click', function () { resetExcelModal(); openModal('excelModal'); });
+    $('btnExcelUpload').addEventListener('click', function () { if (!requireAdmin()) return; resetExcelModal(); openModal('excelModal'); });
     $('btnTemplate').addEventListener('click', downloadTemplate);
     $('btnExport').addEventListener('click', exportExcel);
     $('btnSampleReset').addEventListener('click', confirmSampleReset);
@@ -1594,7 +1750,8 @@
       $('setCmShareText').textContent = (isFinite(v) ? Math.max(0, Math.min(100, 100 - v)) : '—') + '%';
     });
     $('btnSaveGoal').addEventListener('click', handleSaveGoal);
-    $('btnChangePw').addEventListener('click', handleChangePassword);
+    $('btnChangeViewPw').addEventListener('click', handleChangeViewPassword);
+    $('btnChangeAdminPw').addEventListener('click', handleChangeAdminPassword);
 
     // 엑셀 모달
     $('excelFile').addEventListener('change', function (e) {
